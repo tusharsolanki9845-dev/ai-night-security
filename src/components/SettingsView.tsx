@@ -166,8 +166,8 @@ export function SettingsView({
             <strong className="mono" style={{ fontSize: 13 }}>{SUPABASE_HOST}</strong>
           </div>
           <div className="stat-tile">
-            <span className="muted">Serverless AI Triage</span>
-            <strong className="mono" style={{ fontSize: 13 }}>/api/ai-triage (Netlify Functions)</strong>
+            <span className="muted">Incident Triage API</span>
+            <strong className="mono" style={{ fontSize: 13 }}>/api/ai-triage (Serverless Edge API)</strong>
           </div>
           <button type="button" className="btn" onClick={() => { void handleHealthCheck(); }}>
             <Server size={15} /> Ping Live Backend Health

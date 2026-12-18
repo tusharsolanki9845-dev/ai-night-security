@@ -140,7 +140,7 @@ export function AlertsView({
       <Modal
         open={scanOpen}
         title="Run AI Night Incident Triage"
-        subtitle="Evaluates a live night event via Netlify AI Gateway and logs the result to Supabase Postgres."
+        subtitle="Evaluates a live night event and logs the severity assessment to Supabase Postgres."
         onClose={() => setScanOpen(false)}
       >
         <form className="stack" onSubmit={(e) => { void submitScan(e); }}>

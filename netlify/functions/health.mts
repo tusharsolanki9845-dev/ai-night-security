@@ -4,8 +4,8 @@ export default async (_req: Request, context: Context) => {
   return Response.json({
     ok: true,
     service: "ai-night-security",
-    backend: "Supabase Postgres + Auth + RLS + Netlify Functions",
-    region: context.server?.region ?? "netlify-edge",
+    backend: "Supabase Postgres + Auth + RLS",
+    region: context.server?.region ?? "edge",
     timestamp: new Date().toISOString(),
   });
 };
