@@ -37,16 +37,21 @@ export function SettingsView({
     e.preventDefault();
     setSaving(true);
     setStatus("");
-    await onSaveProfile({
-      full_name: draft.full_name.trim() || "Security Operator",
-      quiet_start: draft.quiet_start,
-      quiet_end: draft.quiet_end,
-      alert_sensitivity: draft.alert_sensitivity,
-      auto_arm_quiet_hours: draft.auto_arm_quiet_hours,
-      edge_relay_url: draft.edge_relay_url.trim() || null,
-    });
-    setSaving(false);
-    setStatus("Security preferences saved to Supabase Postgres.");
+    try {
+      await onSaveProfile({
+        full_name: draft.full_name.trim() || "Security Operator",
+        quiet_start: draft.quiet_start,
+        quiet_end: draft.quiet_end,
+        alert_sensitivity: draft.alert_sensitivity,
+        auto_arm_quiet_hours: draft.auto_arm_quiet_hours,
+        edge_relay_url: draft.edge_relay_url.trim() || null,
+      });
+      setStatus("Security preferences saved to Supabase Postgres.");
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : "Failed to save security preferences.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function handleHealthCheck() {

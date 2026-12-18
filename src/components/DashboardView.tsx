@@ -3,17 +3,20 @@ import {
   AlertTriangle,
   Camera,
   CheckCircle2,
+  Download,
   Eye,
   Moon,
   ShieldAlert,
   Sparkles,
 } from "lucide-react";
-import type { CameraRecord, NavTab, NightAlert, SecurityProfile } from "../types";
+import { exportAuditBundleJson } from "../lib/exportAudit";
+import type { CameraRecord, NavTab, NightAlert, SecurityProfile, ViewerSession } from "../types";
 
 export function DashboardView({
   profile,
   cameras,
   alerts,
+  viewerSessions,
   busyAction,
   onNavigate,
   onOpenViewerForCamera,
@@ -24,6 +27,7 @@ export function DashboardView({
   profile: SecurityProfile;
   cameras: CameraRecord[];
   alerts: NightAlert[];
+  viewerSessions: ViewerSession[];
   busyAction: boolean;
   onNavigate: (tab: NavTab) => void;
   onOpenViewerForCamera: (cameraCode: string) => void;
@@ -45,6 +49,21 @@ export function DashboardView({
   };
   const maxSev = Math.max(1, severityCounts.critical, severityCounts.warning, severityCounts.info);
 
+  const hourlyBuckets = Array.from({ length: 24 }, (_, hour) => {
+    const items = alerts.filter((a) => {
+      const parsed = new Date(a.detected_at);
+      return !Number.isNaN(parsed.getTime()) && parsed.getHours() === hour;
+    });
+    const hasCritical = items.some((i) => i.severity === "critical");
+    const hasWarning = items.some((i) => i.severity === "warning");
+    return {
+      hour,
+      count: items.length,
+      tone: hasCritical ? "#ff4d7e" : hasWarning ? "#fbbf24" : items.length > 0 ? "#22d3ee" : "rgba(148,163,184,0.22)",
+    };
+  });
+  const maxHourly = Math.max(1, ...hourlyBuckets.map((b) => b.count));
+
   return (
     <section className="stack">
       <div className="hero-panel">
@@ -61,6 +80,9 @@ export function DashboardView({
               Load Starter Cameras
             </button>
           )}
+          <button type="button" className="btn" onClick={() => exportAuditBundleJson(cameras, alerts, viewerSessions)}>
+            <Download size={15} /> Audit JSON
+          </button>
           <button type="button" className="btn" onClick={() => onNavigate("viewer")}>
             <Eye size={15} /> Protected Camera View
           </button>
@@ -173,6 +195,38 @@ export function DashboardView({
                 </div>
               </div>
             ))}
+          </div>
+
+          <div className="stat-tile" style={{ gap: 8 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span className="eyebrow mono" style={{ margin: 0 }}>24-Hour Threat Timeline</span>
+              <span className="muted mono" style={{ fontSize: 11 }}>{alerts.length} events</span>
+            </div>
+            <svg viewBox="0 0 240 44" width="100%" height="44" role="img" aria-label="24-hour alert frequency chart" style={{ display: "block", overflow: "visible" }}>
+              {hourlyBuckets.map((bucket) => {
+                const barHeight = bucket.count === 0 ? 4 : Math.max(8, Math.round((bucket.count / maxHourly) * 38));
+                return (
+                  <rect
+                    key={bucket.hour}
+                    x={bucket.hour * 10 + 1}
+                    y={42 - barHeight}
+                    width={7}
+                    height={barHeight}
+                    rx={2}
+                    fill={bucket.tone}
+                  >
+                    <title>{`${String(bucket.hour).padStart(2, "0")}:00 — ${bucket.count} alert(s)`}</title>
+                  </rect>
+                );
+              })}
+            </svg>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10 }} className="muted mono">
+              <span>00h</span>
+              <span>06h</span>
+              <span>12h</span>
+              <span>18h</span>
+              <span>23h</span>
+            </div>
           </div>
 
           <div className="stat-tile">

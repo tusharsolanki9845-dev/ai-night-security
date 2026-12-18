@@ -477,3 +477,37 @@ button, input, select { font: inherit; color: inherit; }
   }
   .modal-handle { display: block; }
 }
+
+.kbd {
+  font-size: 10.5px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: rgba(10, 11, 16, 0.7);
+  color: var(--muted);
+}
+
+.pulse-dot {
+  animation: pulseGlow 1.8s ease-in-out infinite;
+}
+
+.skeleton {
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: linear-gradient(90deg, #101118 25%, #1a1b28 50%, #101118 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite linear;
+}
+.skeleton-hero { height: 112px; }
+.skeleton-kpi { height: 116px; }
+.skeleton-card { height: 240px; }
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@keyframes pulseGlow {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}

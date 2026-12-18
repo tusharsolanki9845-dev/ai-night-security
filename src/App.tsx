@@ -1,308 +1,47 @@
-import { useCallback, useEffect, useState } from "react";
-import type { Session } from "@supabase/supabase-js";
-import { Bell, Camera, Eye, LayoutDashboard, LogOut, Settings, Shield } from "lucide-react";
-import { AlertsView } from "./components/AlertsView";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Bell, Camera, Eye, LayoutDashboard, LogOut, Radio, Settings, Shield } from "lucide-react";
 import { AuthView } from "./components/AuthView";
-import { CamerasView } from "./components/CamerasView";
-import { DashboardView } from "./components/DashboardView";
-import { ProtectedViewerView } from "./components/ProtectedViewerView";
-import { SettingsView } from "./components/SettingsView";
+import { SkeletonView } from "./components/SkeletonView";
+import { useSecurityWorkspace } from "./hooks/useSecurityWorkspace";
 import { supabase } from "./lib/supabase";
-import { runAiTriage } from "./lib/triage";
-import type {
-  CameraRecord,
-  NavTab,
-  NightAlert,
-  SecurityProfile,
-  VerifiedCameraAccess,
-  ViewerSession,
-} from "./types";
+import type { NavTab } from "./types";
 
-const NAV_ITEMS: { id: NavTab; label: string; icon: typeof LayoutDashboard }[] = [
-  { id: "dashboard", label: "Command", icon: LayoutDashboard },
-  { id: "cameras", label: "Cameras", icon: Camera },
-  { id: "viewer", label: "Protected View", icon: Eye },
-  { id: "alerts", label: "AI Alerts", icon: Bell },
-  { id: "settings", label: "Settings", icon: Settings },
+const DashboardView = lazy(() => import("./components/DashboardView").then((m) => ({ default: m.DashboardView })));
+const CamerasView = lazy(() => import("./components/CamerasView").then((m) => ({ default: m.CamerasView })));
+const ProtectedViewerView = lazy(() =>
+  import("./components/ProtectedViewerView").then((m) => ({ default: m.ProtectedViewerView })),
+);
+const AlertsView = lazy(() => import("./components/AlertsView").then((m) => ({ default: m.AlertsView })));
+const SettingsView = lazy(() => import("./components/SettingsView").then((m) => ({ default: m.SettingsView })));
+
+const NAV_ITEMS: { id: NavTab; label: string; shortcut: string; icon: typeof LayoutDashboard }[] = [
+  { id: "dashboard", label: "Command", shortcut: "1", icon: LayoutDashboard },
+  { id: "cameras", label: "Cameras", shortcut: "2", icon: Camera },
+  { id: "viewer", label: "Protected View", shortcut: "3", icon: Eye },
+  { id: "alerts", label: "AI Alerts", shortcut: "4", icon: Bell },
+  { id: "settings", label: "Settings", shortcut: "5", icon: Settings },
 ];
 
 export default function App() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  const ws = useSecurityWorkspace();
   const [tab, setTab] = useState<NavTab>("dashboard");
   const [viewerInitialCode, setViewerInitialCode] = useState<string | undefined>(undefined);
 
-  const [profile, setProfile] = useState<SecurityProfile | null>(null);
-  const [cameras, setCameras] = useState<CameraRecord[]>([]);
-  const [alerts, setAlerts] = useState<NightAlert[]>([]);
-  const [viewerSessions, setViewerSessions] = useState<ViewerSession[]>([]);
-  const [loadingData, setLoadingData] = useState(false);
-  const [busyAction, setBusyAction] = useState(false);
-  const [bannerError, setBannerError] = useState("");
-
-  const loadWorkspace = useCallback(async (activeSession: Session, autoSeedIfEmpty = true) => {
-    setLoadingData(true);
-    setBannerError("");
-    const uid = activeSession.user.id;
-
-    let { data: profData, error: profErr } = await supabase
-      .from("security_profiles")
-      .select("*")
-      .eq("user_id", uid)
-      .maybeSingle();
-
-    if (profErr) {
-      setBannerError(profErr.message);
-      setLoadingData(false);
-      return;
-    }
-
-    if (!profData) {
-      const { data: createdProf } = await supabase
-        .from("security_profiles")
-        .upsert({
-          user_id: uid,
-          full_name:
-            (activeSession.user.user_metadata?.full_name as string | undefined) ??
-            activeSession.user.email?.split("@")[0] ??
-            "Operator",
-        })
-        .select("*")
-        .single();
-      profData = createdProf;
-    }
-
-    let { data: camData } = await supabase
-      .from("cameras")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    if (autoSeedIfEmpty && (!camData || camData.length === 0)) {
-      const seedFlagKey = `ans.seeded.${uid}`;
-      if (!localStorage.getItem(seedFlagKey)) {
-        await supabase.rpc("seed_operator_workspace");
-        localStorage.setItem(seedFlagKey, "1");
-        const refreshed = await supabase.from("cameras").select("*").order("created_at", { ascending: false });
-        camData = refreshed.data ?? [];
-      }
-    }
-
-    const [{ data: alertData }, { data: sessData }] = await Promise.all([
-      supabase.from("night_alerts").select("*").order("detected_at", { ascending: false }).limit(60),
-      supabase.from("viewer_sessions").select("*").order("created_at", { ascending: false }).limit(15),
-    ]);
-
-    setProfile((profData as SecurityProfile) ?? null);
-    setCameras((camData as CameraRecord[]) ?? []);
-    setAlerts((alertData as NightAlert[]) ?? []);
-    setViewerSessions((sessData as ViewerSession[]) ?? []);
-    setLoadingData(false);
-  }, []);
-
+  // Keyboard shortcuts: 1-5 to switch tabs when focus isn't inside an input/select/textarea
   useEffect(() => {
-    void supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setAuthReady(true);
-      if (data.session) {
-        void loadWorkspace(data.session);
-      }
-    });
-
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-      setAuthReady(true);
-      if (nextSession) {
-        void loadWorkspace(nextSession);
-      } else {
-        setProfile(null);
-        setCameras([]);
-        setAlerts([]);
-        setViewerSessions([]);
-      }
-    });
-
-    return () => {
-      listener.subscription.unsubscribe();
+    if (!ws.session) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      const match = NAV_ITEMS.find((item) => item.shortcut === e.key);
+      if (match) setTab(match.id);
     };
-  }, [loadWorkspace]);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [ws.session]);
 
-  async function handleProvisionCamera(payload: {
-    name: string;
-    zone: string;
-    cameraCode: string;
-    viewerPassword: string;
-    nightVision: boolean;
-    aiDetection: boolean;
-    rtspHint: string;
-  }): Promise<string | null> {
-    setBusyAction(true);
-    const { data, error } = await supabase.rpc("provision_camera", {
-      p_name: payload.name,
-      p_zone: payload.zone,
-      p_camera_code: payload.cameraCode,
-      p_viewer_password: payload.viewerPassword,
-      p_night_vision: payload.nightVision,
-      p_ai_detection: payload.aiDetection,
-      p_rtsp_hint: payload.rtspHint,
-    });
-    setBusyAction(false);
-    if (error) return error.message;
-    if (data) setCameras((prev) => [data as CameraRecord, ...prev]);
-    return null;
-  }
-
-  async function handleUpdateCamera(id: string, patch: Partial<CameraRecord>) {
-    const { data, error } = await supabase
-      .from("cameras")
-      .update(patch)
-      .eq("id", id)
-      .select("*")
-      .single();
-    if (error) {
-      setBannerError(error.message);
-      return;
-    }
-    if (data) {
-      setCameras((prev) => prev.map((c) => (c.id === id ? (data as CameraRecord) : c)));
-    }
-  }
-
-  async function handleRotatePassword(cameraId: string, newPassword: string): Promise<string | null> {
-    setBusyAction(true);
-    const { error } = await supabase.rpc("rotate_camera_password", {
-      p_camera_id: cameraId,
-      p_new_password: newPassword,
-    });
-    setBusyAction(false);
-    return error ? error.message : null;
-  }
-
-  async function handleDeleteCamera(id: string) {
-    const { error } = await supabase.from("cameras").delete().eq("id", id);
-    if (error) {
-      setBannerError(error.message);
-      return;
-    }
-    setCameras((prev) => prev.filter((c) => c.id !== id));
-    setAlerts((prev) => prev.filter((a) => a.camera_id !== id));
-  }
-
-  async function handleVerifyCameraAccess(cameraCode: string, viewerPassword: string): Promise<VerifiedCameraAccess> {
-    const { data, error } = await supabase.rpc("verify_camera_access", {
-      p_camera_code: cameraCode,
-      p_viewer_password: viewerPassword,
-    });
-    if (error) {
-      return { verified: false, error: error.message };
-    }
-    const result = data as VerifiedCameraAccess;
-    if (result.verified && session) {
-      const { data: sessData } = await supabase
-        .from("viewer_sessions")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(15);
-      setViewerSessions((sessData as ViewerSession[]) ?? []);
-    }
-    return result;
-  }
-
-  async function handleRunScan(input: { cameraId: string; eventType: string; confidence: number; notes: string }) {
-    if (!session || !profile) return;
-    const cam = cameras.find((c) => c.id === input.cameraId) ?? cameras[0];
-    if (!cam) return;
-
-    setBusyAction(true);
-    const triage = await runAiTriage({
-      cameraName: cam.name,
-      zone: cam.zone,
-      eventType: input.eventType,
-      confidence: input.confidence,
-      quietWindow: `${profile.quiet_start} - ${profile.quiet_end}`,
-      notes: input.notes,
-    });
-
-    const { data, error } = await supabase
-      .from("night_alerts")
-      .insert({
-        owner_id: session.user.id,
-        camera_id: cam.id,
-        camera_name: cam.name,
-        zone: cam.zone,
-        severity: triage.severity,
-        event_type: input.eventType,
-        confidence: input.confidence,
-        summary: triage.summary,
-        ai_assessment: triage.aiAssessment,
-        acknowledged: false,
-      })
-      .select("*")
-      .single();
-
-    setBusyAction(false);
-    if (error) {
-      setBannerError(error.message);
-      return;
-    }
-    if (data) {
-      setAlerts((prev) => [data as NightAlert, ...prev]);
-    }
-  }
-
-  async function handleAcknowledge(id: string) {
-    const nowIso = new Date().toISOString();
-    const { data, error } = await supabase
-      .from("night_alerts")
-      .update({ acknowledged: true, acknowledged_at: nowIso })
-      .eq("id", id)
-      .select("*")
-      .single();
-    if (!error && data) {
-      setAlerts((prev) => prev.map((a) => (a.id === id ? (data as NightAlert) : a)));
-    }
-  }
-
-  async function handleAcknowledgeAll() {
-    if (!session) return;
-    const nowIso = new Date().toISOString();
-    const { error } = await supabase
-      .from("night_alerts")
-      .update({ acknowledged: true, acknowledged_at: nowIso })
-      .eq("owner_id", session.user.id)
-      .eq("acknowledged", false);
-    if (!error) {
-      setAlerts((prev) => prev.map((a) => ({ ...a, acknowledged: true, acknowledged_at: a.acknowledged_at ?? nowIso })));
-    }
-  }
-
-  async function handleDeleteAlert(id: string) {
-    const { error } = await supabase.from("night_alerts").delete().eq("id", id);
-    if (!error) {
-      setAlerts((prev) => prev.filter((a) => a.id !== id));
-    }
-  }
-
-  async function handleSaveProfile(patch: Partial<SecurityProfile>) {
-    if (!session) return;
-    const { data, error } = await supabase
-      .from("security_profiles")
-      .update({ ...patch, updated_at: new Date().toISOString() })
-      .eq("user_id", session.user.id)
-      .select("*")
-      .single();
-    if (error) {
-      setBannerError(error.message);
-      return;
-    }
-    if (data) setProfile(data as SecurityProfile);
-  }
-
-  async function handleSignOut() {
-    await supabase.auth.signOut();
-    setTab("dashboard");
-  }
-
-  if (!authReady) {
+  if (!ws.authReady) {
     return (
       <div className="loading-screen">
         <span className="brand-shield"><Shield size={22} /></span>
@@ -311,19 +50,19 @@ export default function App() {
     );
   }
 
-  if (!session) {
+  if (!ws.session) {
     return (
       <AuthView
         onAuthenticated={() => {
           void supabase.auth.getSession().then(({ data }) => {
-            if (data.session) void loadWorkspace(data.session);
+            if (data.session) void ws.loadWorkspace(data.session);
           });
         }}
       />
     );
   }
 
-  const openAlertsCount = alerts.filter((a) => !a.acknowledged).length;
+  const openAlertsCount = ws.alerts.filter((a) => !a.acknowledged).length;
 
   return (
     <div className="shell">
@@ -338,7 +77,7 @@ export default function App() {
           </div>
 
           <nav className="nav-list">
-            {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
+            {NAV_ITEMS.map(({ id, label, shortcut, icon: Icon }) => (
               <button
                 key={id}
                 type="button"
@@ -348,10 +87,12 @@ export default function App() {
               >
                 <Icon size={17} aria-hidden="true" />
                 <span style={{ flex: 1 }}>{label}</span>
-                {id === "alerts" && openAlertsCount > 0 && (
+                {id === "alerts" && openAlertsCount > 0 ? (
                   <span className="pill danger mono" style={{ padding: "2px 7px", fontSize: 11 }}>
                     {openAlertsCount}
                   </span>
+                ) : (
+                  <kbd className="kbd mono">{shortcut}</kbd>
                 )}
               </button>
             ))}
@@ -359,10 +100,21 @@ export default function App() {
         </div>
 
         <div className="sidebar-foot">
-          <div className="muted mono" style={{ fontSize: 11.5, overflow: "hidden", textOverflow: "ellipsis" }}>
-            {session.user.email}
+          <div className="pill ok mono" style={{ justifyContent: "center" }}>
+            <Radio size={12} className={ws.realtimeLive ? "pulse-dot" : undefined} />
+            {ws.realtimeLive ? "Realtime Alerts Live" : "Connecting Stream..."}
           </div>
-          <button type="button" className="btn btn-danger" onClick={() => { void handleSignOut(); }}>
+          <div className="muted mono" style={{ fontSize: 11.5, overflow: "hidden", textOverflow: "ellipsis" }}>
+            {ws.session.user.email}
+          </div>
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={() => {
+              void ws.signOut();
+              setTab("dashboard");
+            }}
+          >
             <LogOut size={15} /> Sign Out
           </button>
         </div>
@@ -379,39 +131,48 @@ export default function App() {
             <button type="button" className="btn icon-btn" aria-label="Settings" onClick={() => setTab("settings")}>
               <Settings size={15} />
             </button>
-            <button type="button" className="btn icon-btn" aria-label="Sign out" onClick={() => { void handleSignOut(); }}>
+            <button
+              type="button"
+              className="btn icon-btn"
+              aria-label="Sign out"
+              onClick={() => {
+                void ws.signOut();
+                setTab("dashboard");
+              }}
+            >
               <LogOut size={15} />
             </button>
           </div>
         </header>
 
         <main className="main">
-          {bannerError && (
+          {ws.bannerError && (
             <div className="banner danger" role="alert" style={{ marginBottom: 16 }}>
-              {bannerError}
+              {ws.bannerError}
             </div>
           )}
 
-          {loadingData || !profile ? (
-            <div className="empty-box mono">Syncing encrypted Postgres workspace...</div>
+          {ws.loadingData || !ws.profile ? (
+            <SkeletonView />
           ) : (
-            <>
+            <Suspense fallback={<SkeletonView />}>
               {tab === "dashboard" && (
                 <DashboardView
-                  profile={profile}
-                  cameras={cameras}
-                  alerts={alerts}
-                  busyAction={busyAction}
+                  profile={ws.profile}
+                  cameras={ws.cameras}
+                  alerts={ws.alerts}
+                  viewerSessions={ws.viewerSessions}
+                  busyAction={ws.busyAction}
                   onNavigate={setTab}
                   onOpenViewerForCamera={(code) => {
                     setViewerInitialCode(code);
                     setTab("viewer");
                   }}
-                  onAcknowledgeAlert={(id) => { void handleAcknowledge(id); }}
+                  onAcknowledgeAlert={(id) => { void ws.acknowledgeAlert(id); }}
                   onSimulateNightScan={() => {
-                    const cam = cameras[0];
+                    const cam = ws.cameras[0];
                     if (cam) {
-                      void handleRunScan({
+                      void ws.runScan({
                         cameraId: cam.id,
                         eventType: "perimeter_breach",
                         confidence: 92,
@@ -419,26 +180,19 @@ export default function App() {
                       });
                     }
                   }}
-                  onSeedStarter={() => {
-                    void (async () => {
-                      setBusyAction(true);
-                      await supabase.rpc("seed_operator_workspace");
-                      await loadWorkspace(session, false);
-                      setBusyAction(false);
-                    })();
-                  }}
+                  onSeedStarter={() => { void ws.seedStarter(); }}
                 />
               )}
 
               {tab === "cameras" && (
                 <CamerasView
-                  profile={profile}
-                  cameras={cameras}
-                  busyAction={busyAction}
-                  onProvisionCamera={handleProvisionCamera}
-                  onUpdateCamera={handleUpdateCamera}
-                  onRotatePassword={handleRotatePassword}
-                  onDeleteCamera={handleDeleteCamera}
+                  profile={ws.profile}
+                  cameras={ws.cameras}
+                  busyAction={ws.busyAction}
+                  onProvisionCamera={ws.provisionCamera}
+                  onUpdateCamera={ws.updateCamera}
+                  onRotatePassword={ws.rotatePassword}
+                  onDeleteCamera={ws.deleteCamera}
                   onOpenViewerForCamera={(code) => {
                     setViewerInitialCode(code);
                     setTab("viewer");
@@ -448,12 +202,12 @@ export default function App() {
 
               {tab === "viewer" && (
                 <ProtectedViewerView
-                  cameras={cameras}
-                  sessions={viewerSessions}
+                  cameras={ws.cameras}
+                  sessions={ws.viewerSessions}
                   initialCameraCode={viewerInitialCode}
-                  onVerifyCameraAccess={handleVerifyCameraAccess}
+                  onVerifyCameraAccess={ws.verifyCameraAccess}
                   onTriggerCameraScan={async (cam) => {
-                    await handleRunScan({
+                    await ws.runScan({
                       cameraId: cam.id,
                       eventType: "person_detected",
                       confidence: 93,
@@ -466,25 +220,32 @@ export default function App() {
 
               {tab === "alerts" && (
                 <AlertsView
-                  cameras={cameras}
-                  alerts={alerts}
-                  busyAction={busyAction}
-                  onRunCustomScan={handleRunScan}
-                  onAcknowledge={handleAcknowledge}
-                  onAcknowledgeAll={handleAcknowledgeAll}
-                  onDeleteAlert={handleDeleteAlert}
+                  cameras={ws.cameras}
+                  alerts={ws.alerts}
+                  sessions={ws.viewerSessions}
+                  busyAction={ws.busyAction}
+                  onRunCustomScan={ws.runScan}
+                  onAcknowledge={ws.acknowledgeAlert}
+                  onAcknowledgeAll={ws.acknowledgeAllAlerts}
+                  onDeleteAlert={ws.deleteAlert}
                 />
               )}
 
               {tab === "settings" && (
                 <SettingsView
-                  email={session.user.email ?? ""}
-                  profile={profile}
-                  onSaveProfile={handleSaveProfile}
-                  onSignOut={handleSignOut}
+                  email={ws.session.user.email ?? ""}
+                  profile={ws.profile}
+                  onSaveProfile={async (patch) => {
+                    const err = await ws.saveProfile(patch);
+                    if (err) throw new Error(err);
+                  }}
+                  onSignOut={async () => {
+                    await ws.signOut();
+                    setTab("dashboard");
+                  }}
                 />
               )}
-            </>
+            </Suspense>
           )}
         </main>
       </div>

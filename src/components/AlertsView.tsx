@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, Sparkles, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, Sparkles, Trash2 } from "lucide-react";
+import { exportAlertsCsv, exportAuditBundleJson } from "../lib/exportAudit";
 import { Modal } from "./Modal";
-import type { CameraRecord, NightAlert } from "../types";
+import type { CameraRecord, NightAlert, ViewerSession } from "../types";
 
 export function AlertsView({
   cameras,
   alerts,
+  sessions,
   busyAction,
   onRunCustomScan,
   onAcknowledge,
@@ -14,6 +16,7 @@ export function AlertsView({
 }: {
   cameras: CameraRecord[];
   alerts: NightAlert[];
+  sessions: ViewerSession[];
   busyAction: boolean;
   onRunCustomScan: (payload: {
     cameraId: string;
@@ -66,6 +69,12 @@ export function AlertsView({
           </p>
         </div>
         <div className="chips">
+          <button type="button" className="btn" disabled={alerts.length === 0} onClick={() => exportAlertsCsv(alerts)}>
+            <Download size={14} /> CSV
+          </button>
+          <button type="button" className="btn" onClick={() => exportAuditBundleJson(cameras, alerts, sessions)}>
+            <Download size={14} /> Audit JSON
+          </button>
           {openCount > 0 && (
             <button type="button" className="btn" onClick={() => { void onAcknowledgeAll(); }}>
               <CheckCircle2 size={15} /> Acknowledge All

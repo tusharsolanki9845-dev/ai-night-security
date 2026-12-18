@@ -122,6 +122,23 @@ export function ProtectedViewerView({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [access, setAccess] = useState<VerifiedCameraAccess | null>(null);
+  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!access?.verified || !access.expires_at) {
+      setRemainingSeconds(null);
+      return;
+    }
+    const expiresMs = new Date(access.expires_at).getTime();
+    const updateCountdown = () => {
+      const secs = Math.max(0, Math.floor((expiresMs - Date.now()) / 1000));
+      setRemainingSeconds(secs);
+      if (secs <= 0) setAccess(null);
+    };
+    updateCountdown();
+    const timer = window.setInterval(updateCountdown, 1000);
+    return () => window.clearInterval(timer);
+  }, [access?.verified, access?.expires_at]);
 
   useEffect(() => {
     if (initialCameraCode) {
@@ -269,8 +286,12 @@ export function ProtectedViewerView({
               <strong className="mono" style={{ fontSize: 13 }}>{access.rtsp_masked_hint}</strong>
             </div>
             <div className="stat-tile">
-              <span className="muted">Token Expiry</span>
-              <strong className="mono" style={{ fontSize: 13 }}>{access.expires_at ? new Date(access.expires_at).toLocaleTimeString() : "15m"}</strong>
+              <span className="muted">Token Countdown</span>
+              <strong className="mono" style={{ fontSize: 13 }}>
+                {remainingSeconds !== null
+                  ? `${String(Math.floor(remainingSeconds / 60)).padStart(2, "0")}:${String(remainingSeconds % 60).padStart(2, "0")} remaining`
+                  : "15:00"}
+              </strong>
             </div>
             <div className="stat-tile">
               <span className="muted">Stream Mode</span>
