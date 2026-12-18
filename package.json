@@ -1,0 +1,32 @@
+{
+  "name": "ai-night-security",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 4110",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4110",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource/dm-mono": "^5.2.5",
+    "@fontsource/space-grotesk": "^5.2.5",
+    "@google/genai": "^1.0.0",
+    "@supabase/supabase-js": "^2.49.4",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@netlify/functions": "^3.1.0",
+    "@types/react": "^19.1.4",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^5.0.4",
+    "typescript": "^5.8.3",
+    "vite": "^7.1.9"
+  },
+  "overrides": {
+    "rollup": "npm:@rollup/wasm-node@^4.46.2"
+  }
+}
