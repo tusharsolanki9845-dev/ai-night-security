@@ -224,7 +224,7 @@ export function ProtectedViewerView({
           </form>
 
           <p className="muted mono" style={{ margin: 0, fontSize: 12 }}>
-            Tip: Starter seeded cameras (`CAM-GATE-01`, `CAM-SHOP-02`, etc.) default to viewer password `nightwatch24` until rotated.
+            Tip: Starter seeded cameras (<code>CAM-GATE-01</code>, <code>CAM-SHOP-02</code>, etc.) default to viewer password <code>nightwatch24</code> until rotated.
           </p>
         </article>
 

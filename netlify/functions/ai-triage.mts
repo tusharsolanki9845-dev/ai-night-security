@@ -46,12 +46,13 @@ function fallbackTriage(input: z.infer<typeof triageInputSchema>): TriageRespons
   const event = input.eventType;
   const cam = input.cameraName;
   const zone = input.zone;
+  const noteSuffix = input.notes ? ` Operator note: "${input.notes}".` : "";
 
   if (event === "perimeter_breach" || (event === "person_detected" && conf >= 90)) {
     return {
       severity: "critical",
       summary: `High-confidence ${event.replace("_", " ")} detected at ${cam} (${zone}).`,
-      aiAssessment: `IR signature (${conf}% confidence) crossed ${zone} boundary during ${input.quietWindow}. Verify protected camera feed immediately and trigger perimeter deterrent if unauthorized.`,
+      aiAssessment: `IR signature (${conf}% confidence) crossed ${zone} boundary during ${input.quietWindow}.${noteSuffix} Verify protected camera feed immediately and trigger perimeter deterrent if unauthorized.`,
       aiPowered: false,
     };
   }
@@ -59,14 +60,14 @@ function fallbackTriage(input: z.infer<typeof triageInputSchema>): TriageRespons
     return {
       severity: "warning",
       summary: `${event.replace("_", " ")} activity logged at ${cam} (${zone}).`,
-      aiAssessment: `AI Night Vision flagged sustained motion (${conf}% confidence) at ${zone}. Cross-check authorized entry schedule or open protected live view.`,
+      aiAssessment: `AI Night Vision flagged sustained motion (${conf}% confidence) at ${zone}.${noteSuffix} Cross-check authorized entry schedule or open protected live view.`,
       aiPowered: false,
     };
   }
   return {
     severity: "info",
     summary: `Routine night telemetry check at ${cam} (${zone}).`,
-    aiAssessment: `Low-risk signature (${conf}% confidence) inside ${zone}. Logged to Postgres audit timeline with no escalation required.`,
+    aiAssessment: `Low-risk signature (${conf}% confidence) inside ${zone}.${noteSuffix} Logged to Postgres audit timeline with no escalation required.`,
     aiPowered: false,
   };
 }
